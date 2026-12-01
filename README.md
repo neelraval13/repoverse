@@ -2,13 +2,14 @@
 
 **Every repository is a universe.**
 
-Explore any public GitHub repository as an interactive solar system: the repository is the sun, programming languages are planets sized by reported byte counts, and top contributors are stars.
+Explore any public GitHub repository as an interactive solar system: the repository is the sun, programming languages are orbiting logo badges sized by reported byte counts, and top contributors appear as their GitHub profile avatars.
 
 ## Features
 
 - Public GitHub repository lookup with no API keys
 - Perspective-projected 3D orbital map, drag rotation, pinch/wheel zoom and interactive object inspector
 - Repository stars, forks, open issues plus pull requests, and language breakdown
+- Language logos from [Devicon](https://devicon.dev/) (pinned SVG assets via jsDelivr) and contributor avatars from the GitHub API, with text fallbacks if images cannot be loaded
 - Pause, zoom, and reset controls
 - Automatically loads GitHub's daily #1 trending repository, with the top five as shortcuts
 - Responsive, dependency-free HTML, CSS, and JavaScript

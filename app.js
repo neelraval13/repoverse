@@ -8,6 +8,61 @@ const exact=n=>Number.isFinite(n)?n.toLocaleString("en"):"Unavailable";
 const pct=n=>(n*100).toFixed(1)+"%";
 const colors={JavaScript:"#f7df1e",TypeScript:"#67a8ff",Python:"#62c1f2",HTML:"#ff895d",CSS:"#bc9aff",Rust:"#eab391",Go:"#65d4ee",Java:"#ffb465",Shell:"#9bdc78",Ruby:"#ee7784","C++":"#f88bb2",C:"#a4b3c9"};
 const palette=["#72e6ef","#a99bff","#ff8eab","#ffd074","#6ee8a8","#81a8ff","#f0a4fa","#aab8cc"];
+
+// Version-pinned Devicon SVGs and GitHub's public contributor avatars.
+// Anonymous CORS keeps the canvas origin-clean for future image export.
+const iconNames=Object.freeze({
+ "JavaScript":"javascript","TypeScript":"typescript","Python":"python","HTML":"html5","CSS":"css3","Rust":"rust","Go":"go","Java":"java","Ruby":"ruby","C++":"cplusplus","C":"c","C#":"csharp","Swift":"swift","Kotlin":"kotlin","PHP":"php","Dart":"dart","Scala":"scala","Lua":"lua","Perl":"perl","R":"r","Haskell":"haskell","Elixir":"elixir","Erlang":"erlang","Clojure":"clojure","Objective-C":"objectivec/plain","OCaml":"ocaml","Julia":"julia","Solidity":"solidity","Zig":"zig","Nim":"nim","Vue":"vuejs","Svelte":"svelte","Dockerfile":"docker","CMake":"cmake","Markdown":"markdown","YAML":"yaml","JSON":"json","PowerShell":"powershell","Fortran":"fortran","MATLAB":"matlab","Groovy":"groovy","F#":"fsharp","TeX":"latex","SCSS":"sass","Sass":"sass","Less":"less/plain-wordmark","CoffeeScript":"coffeescript","Elm":"elm","Crystal":"crystal","Visual Basic .NET":"visualbasic","Visual Basic 6.0":"visualbasic","Shell":"bash"
+});
+function languageIcon(name){
+ if(!Object.prototype.hasOwnProperty.call(iconNames,name))return null;
+ const [slug,variant="original"]=iconNames[name].split("/");
+ return "https://cdn.jsdelivr.net/npm/devicon@2.16.0/icons/"+slug+"/"+slug+"-"+variant+".svg";
+}
+function avatarUrl(value){
+ if(typeof value!=="string")return null;
+ try{
+  const u=new URL(value);
+  if(u.protocol!=="https:"||u.username||u.password||u.port||!(u.hostname==="avatars.githubusercontent.com"||/^avatars[0-9]+\.githubusercontent\.com$/.test(u.hostname)||u.hostname==="github.com"||u.hostname==="githubusercontent.com"))return null;
+  if(u.hostname==="github.com"&&!/^\/[^/]+\.png$/.test(u.pathname))return null;
+  u.searchParams.set("s","128");return u.href;
+ }catch{return null}
+}
+const imageCache=new Map();
+function imageFor(url){
+ if(!url)return null;
+ if(imageCache.has(url))return imageCache.get(url);
+ const entry={image:new Image(),state:"loading",listeners:[]};
+ imageCache.set(url,entry);
+ // Limit the cache while retaining image objects already referenced by nodes.
+ if(imageCache.size>200)imageCache.delete(imageCache.keys().next().value);
+ entry.image.crossOrigin="anonymous";
+ entry.image.onload=()=>{entry.state="ready";entry.listeners.splice(0).forEach(fn=>fn())};
+ entry.image.onerror=()=>{entry.state="error";entry.listeners.splice(0).forEach(fn=>fn())};
+ entry.image.src=url;return entry;
+}
+function shortMark(n){
+ if(n.type==="repo")return "✦";
+ if(n.type==="language"){if(n.name==="Other")return "···";if(n.name==="Shell")return ">_";if(n.name==="JavaScript")return "JS";if(n.name==="TypeScript")return "TS";if(n.name==="Python")return "Py";return n.name.slice(0,3)}
+ return n.name.replace(/\[bot\]$/i,"").slice(0,2).toUpperCase()||"?";
+}
+function nodeBadge(n){
+ const badge=document.createElement("span");badge.className="node-badge "+n.type;
+ badge.style.setProperty("--node-color",n.color);badge.setAttribute("aria-hidden","true");
+ const mark=document.createElement("span");mark.className="node-mark";mark.textContent=shortMark(n);badge.append(mark);
+ const entry=n.asset;
+ if(entry){
+  const addImage=()=>{
+   if(entry.state!=="ready"||!entry.image.naturalWidth)return;
+   const img=document.createElement("img");img.alt="";img.crossOrigin="anonymous";img.draggable=false;
+   img.onload=()=>{mark.hidden=true};img.onerror=()=>{img.remove();mark.hidden=false};
+   badge.append(img);img.src=entry.image.src;
+  };
+  if(entry.state==="loading")entry.listeners.push(addImage);else addImage();
+ }
+ return badge;
+}
+
 const featuredRepos=['obra/superpowers','HKUDS/CLI-Anything','jingyaogong/minimind','firecrawl/firecrawl'];
 let data,nodes=[],selected="sun",hovered=null,hits=[],zoom=1,paused=matchMedia("(prefers-reduced-motion: reduce)").matches,phase=0,lastTime=0,width=0,height=0,dpr=1,requestId=0,controller=null;
 let seed=91027;
@@ -31,7 +86,7 @@ function parseRepo(input){
 async function api(path,signal){
  const r=await fetch("https://api.github.com"+path,{headers:{Accept:"application/vnd.github+json"},signal});
  if(r.status===204)return [];
- if(r.status===403||r.status===429)throw Error("GitHub API access is restricted or rate-limited. Try the offline demo.");
+ if(r.status===403||r.status===429)throw Error("GitHub API access is restricted or rate-limited. Please retry later.");
  if(r.status===404)throw Error("Repository not found or not public.");
  if(!r.ok)throw Error("GitHub returned HTTP "+r.status+". Please retry.");
  return r.json();
@@ -57,7 +112,7 @@ async function loadRepo(raw){
   if(people.status!=="fulfilled")warnings.push("Contributor data unavailable");
   const languageData=langs.status==="fulfilled"&&langs.value&&!Array.isArray(langs.value)?langs.value:{};
   const personData=people.status==="fulfilled"&&Array.isArray(people.value)?people.value.slice(0,8):[];
-  renderData({name:repo.full_name||parsed.full,description:repo.description||"No description provided.",url:"https://github.com/"+(repo.full_name||parsed.full),stars:repo.stargazers_count,forks:repo.forks_count,issues:repo.open_issues_count,languages:languageData,langUnavailable:langs.status!=="fulfilled",people:personData.map(p=>({login:p.login,contributions:p.contributions,url:p.login?"https://github.com/"+encodeURIComponent(p.login):null})),demo:false});
+  renderData({name:repo.full_name||parsed.full,description:repo.description||"No description provided.",url:"https://github.com/"+(repo.full_name||parsed.full),stars:repo.stargazers_count,forks:repo.forks_count,issues:repo.open_issues_count,languages:languageData,langUnavailable:langs.status!=="fulfilled",people:personData.map(p=>({login:p.login,contributions:p.contributions,avatar:avatarUrl(p.avatar_url),url:p.login?"https://github.com/"+encodeURIComponent(p.login):null})),demo:false});
   status(warnings.length?warnings.join(" · ")+". Available data is displayed.":"Universe mapped from live GitHub data.");
  }catch(e){
   if(id===requestId)status((e.name==="AbortError"?"Request timed out. Try again.":e.message||"Unable to reach GitHub.")+(data?" Previous universe retained.":" Try another repository."),true);
@@ -104,30 +159,30 @@ function createNodes(d){
  if(entries.length>7)shown.push(["Other",entries.slice(7).reduce((sum,entry)=>sum+entry[1],0)]);
  const result=[{id:"sun",type:"repo",name:d.name,color:"#ffc46d",radius:49}];
  shown.forEach(([name,bytes],i)=>{
-  result.push({id:"lang-"+i,type:"language",name,bytes,share:bytes/total,color:colors[name]||palette[i%palette.length],radius:14+Math.sqrt(bytes/total)*31,orbit:112+i*35,angle:-.9+i*2.399963,velocity:(.15+i*.014)*(i%2===0?1:-1)});
+  result.push({id:"lang-"+i,type:"language",name,bytes,share:bytes/total,color:Object.prototype.hasOwnProperty.call(colors,name)?colors[name]:palette[i%palette.length],asset:imageFor(languageIcon(name)),radius:19+Math.sqrt(bytes/total)*31,orbit:117+i*35,angle:-.9+i*2.399963,velocity:(.15+i*.014)*(i%2===0?1:-1)});
  });
  const people=(d.people||[]).filter(p=>p.login).slice(0,8);
  people.forEach((p,i)=>{
-  result.push({id:"person-"+i,type:"contributor",name:p.login,contributions:p.contributions,url:p.url,color:"#dcd9ff",radius:5+Math.min(4,Math.sqrt(Math.max(0,p.contributions||0))/15),angle:2*Math.PI*i/people.length-.65,orbit:402+(i%2)*31});
+  result.push({id:"person-"+i,type:"contributor",name:p.login,contributions:p.contributions,url:p.url,asset:imageFor(p.avatar),color:"#a99bff",radius:18+Math.min(8,Math.sqrt(Math.max(0,p.contributions||0))/9),angle:2*Math.PI*i/people.length-.65,orbit:402+(i%2)*31});
  });
  return result;
 }
 function addItem(container,n,value){
  const b=document.createElement("button");b.type="button";b.className="item";b.dataset.node=n.id;b.setAttribute("aria-pressed","false");
- const swatch=document.createElement("i");swatch.className="swatch";swatch.style.background=n.color;
+ const swatch=nodeBadge(n);
  const label=document.createElement("span");label.className="item-label";label.textContent=n.name;label.title=n.name;
  const v=document.createElement("span");v.className="value";v.textContent=value;
  b.append(swatch,label,v);b.addEventListener("click",()=>selectNode(n.id));container.append(b);
 }
 function empty(container,message){const p=document.createElement("div");p.className="empty";p.textContent=message;container.append(p)}
 function renderData(d){
- data=d;nodes=createNodes(d);zoom=1;phase=0;hovered=null;yaw=.28;pitch=.43;
+ data=d;nodes=createNodes(d);zoom=1;phase=0;hovered=null;yaw=.28;pitch=.61;
  $("repoName").textContent=d.name;$("repoDesc").textContent=d.description;
  $("repoLink").hidden=!d.url;if(d.url)$("repoLink").href=d.url;
  for(const [id,value] of [["stars",d.stars],["forks",d.forks],["issues",d.issues]]){$(id).textContent=num(value);$(id).title=exact(value)}
  $("langCount").textContent=d.langUnavailable?"—":String(Object.keys(d.languages||{}).length);
  $("source").textContent="Live GitHub data";$("source").classList.toggle("live",true);
- $("sceneTitle").textContent="Orbital map / "+d.name;
+ $("sceneTitle").textContent="3D universe / "+d.name;
  const langList=$("languageList"),people=$("peopleList"),bar=$("languageBar");langList.replaceChildren();people.replaceChildren();bar.replaceChildren();
  const langs=nodes.filter(n=>n.type==="language");
  langs.forEach(n=>{const segment=document.createElement("span");segment.style.flexGrow=String(n.share);segment.style.background=n.color;segment.title=n.name+" "+pct(n.share);bar.append(segment);addItem(langList,n,pct(n.share))});
@@ -139,8 +194,8 @@ function renderData(d){
 }
 function selectNode(id){
  const n=nodes.find(x=>x.id===id);if(!n)return;selected=id;
- $("selDot").style.background=n.color;$("selDot").style.color=n.color;
- $("selType").textContent=n.type==="repo"?"Repository sun":n.type==="language"?"Language planet":"Contributor star";
+ $("selDot").replaceChildren(nodeBadge(n));
+ $("selType").textContent=n.type==="repo"?"Repository sun":n.type==="language"?"Language · code composition":"Contributor · GitHub profile";
  $("selName").textContent=n.name;
  if(n.type==="repo")$("selDetails").textContent=exact(data.stars)+" stars · "+exact(data.forks)+" forks · "+exact(data.issues)+" open issues and pull requests";
  else if(n.type==="language")$("selDetails").textContent=pct(n.share)+" of reported language bytes · "+exact(n.bytes)+" bytes"+(n.name==="Other"?" (remaining languages)":"");
@@ -157,7 +212,7 @@ function resize(){
 function rgba(hex,a){const h=hex.slice(1);return "rgba("+parseInt(h.slice(0,2),16)+","+parseInt(h.slice(2,4),16)+","+parseInt(h.slice(4,6),16)+","+a+")"}
 // Real 3D world coordinates, perspective camera and depth-sorted sphere rendering.
 // Canvas 2D is the rasterizer; no WebGL or external libraries are required.
-let yaw=.28,pitch=.43;
+let yaw=.28,pitch=.61;
 const cameraDistance=1040;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 function rotate(x,y,z){
@@ -222,12 +277,36 @@ function sphere(n,p,r){
  circle(p.x,p.y,r);ctx.strokeStyle=rgba(n.color,isSun?.95:.65);ctx.lineWidth=isSun?1.5:.9;ctx.stroke();
  if(active){ctx.setLineDash([3,4]);circle(p.x,p.y,r+5);ctx.strokeStyle=n.color;ctx.lineWidth=1;ctx.stroke();ctx.setLineDash([])}
 }
-function star(n,p,r){
- glow(p.x,p.y,r*4,n.color,.6);
- ctx.fillStyle="#e9e9ff";ctx.beginPath();
- for(let i=0;i<8;i++){const a=-Math.PI/2+i*Math.PI/4,rr=i%2===0?r*1.9:r*.48;const x=p.x+Math.cos(a)*rr,y=p.y+Math.sin(a)*rr;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)}
- ctx.closePath();ctx.fill();
- if(n.id===selected||n.id===hovered){circle(p.x,p.y,r+7);ctx.strokeStyle="#dcd9ff";ctx.lineWidth=1;ctx.stroke()}
+// Billboards are depth-sorted in the same 3D scene as the central sun.
+// Language logos use a light glass disc for contrast, contributor images are circular.
+function visualNode(n,p,r){
+ const active=n.id===selected||n.id===hovered,person=n.type==="contributor";
+ const border=person?"#a99bff":n.color;
+ glow(p.x,p.y,r*2.5,border,active?.48:.20);
+ // Offset shadow and colored halo give each badge depth against the starfield.
+ circle(p.x+1.2,p.y+2.2,r+2);ctx.fillStyle="rgba(0,0,0,.63)";ctx.fill();
+ circle(p.x,p.y,r+1.5);ctx.fillStyle="#111a2c";ctx.fill();ctx.strokeStyle=rgba(border,active?1:.74);ctx.lineWidth=active?2:1.2;ctx.stroke();
+ const hasImage=n.asset&&n.asset.state==="ready"&&n.asset.image.naturalWidth>0&&n.asset.image.naturalHeight>0;
+ ctx.save();circle(p.x,p.y,r-1);ctx.clip();
+ const g=ctx.createLinearGradient(p.x-r,p.y-r,p.x+r,p.y+r);
+ g.addColorStop(0,person?"#303556":"#f6f8ff");g.addColorStop(1,person?"#131b32":"#cdd9ec");
+ ctx.fillStyle=g;ctx.fillRect(p.x-r,p.y-r,r*2,r*2);
+ if(hasImage){
+  const im=n.asset.image;
+  if(person){
+   const side=Math.min(im.naturalWidth,im.naturalHeight);
+   ctx.drawImage(im,(im.naturalWidth-side)/2,(im.naturalHeight-side)/2,side,side,p.x-r,p.y-r,r*2,r*2);
+  }else{
+   const max=r*1.40,s=max/Math.max(im.naturalWidth,im.naturalHeight),w=im.naturalWidth*s,h=im.naturalHeight*s;
+   ctx.drawImage(im,p.x-w/2,p.y-h/2,w,h);
+  }
+ }else{
+  ctx.fillStyle=person?"#f2efff":"#17263e";ctx.font="800 "+Math.max(9,r*.71)+"px system-ui, sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(shortMark(n),p.x,p.y,r*1.65);
+ }
+ ctx.restore();
+ circle(p.x,p.y,r-.5);ctx.strokeStyle="rgba(255,255,255,.22)";ctx.lineWidth=.9;ctx.stroke();
+ if(active){ctx.setLineDash([3,4]);circle(p.x,p.y,r+5);ctx.strokeStyle=border;ctx.lineWidth=1.3;ctx.stroke();ctx.setLineDash([])}
 }
 function draw(timestamp){
  const dt=Math.max(0,Math.min(.05,(timestamp-lastTime)/1000||0));lastTime=timestamp;if(!paused)phase+=dt;
@@ -246,24 +325,24 @@ function draw(timestamp){
   const planets=nodes.filter(n=>n.type==="language");
   for(const n of planets)ring(n,false);
   for(const n of planets)ring(n,true);
-  const objects=nodes.map(n=>{const w=position(n),p=project(w.x,w.y,w.z);return {n,p,r:Math.max(n.type==="contributor"?3.5:5,n.radius*p.scale)}}).sort((a,b)=>a.p.z-b.p.z);
+  const objects=nodes.map(n=>{const w=position(n),p=project(w.x,w.y,w.z);return {n,p,r:Math.max(n.type==="repo"?18:n.type==="contributor"?12:13,n.radius*p.scale)}}).sort((a,b)=>a.p.z-b.p.z);
   hits=[];
   for(const {n,p,r} of objects){
-   if(n.type==="contributor")star(n,p,r);else sphere(n,p,r);
+   if(n.type==="repo")sphere(n,p,r);else visualNode(n,p,r);
    hits.push({id:n.id,x:p.x,y:p.y,r:Math.max(13,r+5)});
   }
   const labels=[];
   const labelObjects=[...objects].sort((a,b)=>(b.n.id===selected?100:0)-(a.n.id===selected?100:0)||b.r-a.r);
   for(const {n,p,r} of labelObjects){
    const active=n.id===selected||n.id===hovered;
-   if(n.type==="contributor"&&!active)continue;
-   const str=n.type==="repo"?"REPOSITORY":n.name;
-   const size=n.type==="repo"?10:active?12:10;
+   if(n.type==="contributor"&&!active&&width<650)continue;
+   const str=n.type==="repo"?"REPOSITORY":n.type==="contributor"?"@"+n.name:n.name;
+   const size=n.type==="repo"?10:active?12:11;
    const x=p.x,y=p.y+r+5,w=str.length*size*.62;
    if(x-w/2<3||x+w/2>width-3||y+size>height-26||y<35)continue;
    const box={x:x-w/2,y,w,h:size+3};
    if(!active&&labels.some(q=>box.x<q.x+q.w&&box.x+box.w>q.x&&box.y<q.y+q.h&&box.y+box.h>q.y))continue;
-   textLabel(str,x,y,n.color,size);labels.push(box);
+   textLabel(str,x,y,n.type==="contributor"?"#e3e0ff":n.color,size);labels.push(box);
   }
  }
  requestAnimationFrame(draw);
