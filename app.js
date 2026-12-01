@@ -8,7 +8,7 @@ const exact=n=>Number.isFinite(n)?n.toLocaleString("en"):"Unavailable";
 const pct=n=>(n*100).toFixed(1)+"%";
 const colors={JavaScript:"#f7df1e",TypeScript:"#67a8ff",Python:"#62c1f2",HTML:"#ff895d",CSS:"#bc9aff",Rust:"#eab391",Go:"#65d4ee",Java:"#ffb465",Shell:"#9bdc78",Ruby:"#ee7784","C++":"#f88bb2",C:"#a4b3c9"};
 const palette=["#72e6ef","#a99bff","#ff8eab","#ffd074","#6ee8a8","#81a8ff","#f0a4fa","#aab8cc"];
-const demo={name:"andromeda/atlas",description:"A fictional open-source toolkit for exploring the stars. Offline sample data, not a real GitHub repository.",url:null,stars:12480,forks:1846,issues:78,languages:{TypeScript:425000,Python:210000,CSS:98000,HTML:52000,Rust:28000,Shell:9000},people:[{login:"nova",contributions:382},{login:"orion",contributions:294},{login:"vega",contributions:188},{login:"lyra",contributions:104},{login:"sirius",contributions:82},{login:"altair",contributions:61},{login:"cosmo",contributions:45},{login:"sol",contributions:33}],demo:true};
+const featuredRepos=['obra/superpowers','HKUDS/CLI-Anything','jingyaogong/minimind','firecrawl/firecrawl'];
 let data,nodes=[],selected="sun",hovered=null,hits=[],zoom=1,paused=matchMedia("(prefers-reduced-motion: reduce)").matches,phase=0,lastTime=0,width=0,height=0,dpr=1,requestId=0,controller=null;
 let seed=91027;
 function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
@@ -60,26 +60,55 @@ async function loadRepo(raw){
   renderData({name:repo.full_name||parsed.full,description:repo.description||"No description provided.",url:"https://github.com/"+(repo.full_name||parsed.full),stars:repo.stargazers_count,forks:repo.forks_count,issues:repo.open_issues_count,languages:languageData,langUnavailable:langs.status!=="fulfilled",people:personData.map(p=>({login:p.login,contributions:p.contributions,url:p.login?"https://github.com/"+encodeURIComponent(p.login):null})),demo:false});
   status(warnings.length?warnings.join(" · ")+". Available data is displayed.":"Universe mapped from live GitHub data.");
  }catch(e){
-  if(id===requestId)status((e.name==="AbortError"?"Request timed out. Try again.":e.message||"Unable to reach GitHub.")+" Previous universe retained.",true);
+  if(id===requestId)status((e.name==="AbortError"?"Request timed out. Try again.":e.message||"Unable to reach GitHub.")+(data?" Previous universe retained.":" Try another repository."),true);
  }finally{
   clearTimeout(timeout);
   if(id===requestId){loading(false);controller=null}
  }
 }
-function loadDemo(){requestId++;if(controller)controller.abort();controller=null;loading(false);$("repoInput").value="";renderData(demo);status("Offline demo · Fictional repository and contributor data. Enter a public repository to explore live.");}
+function selectTrending(repo){loadRepo(repo)}
+function renderTrending(repos,mode){
+ const list=$("trendingList");list.replaceChildren();
+ repos.slice(0,5).forEach((repo,i)=>{
+  const button=document.createElement("button");button.type="button";button.dataset.repo=repo;button.title=repo;
+  button.textContent=(mode==="live"||mode==="cached"?"#"+(i+1)+" ":"")+repo.split("/")[1];
+  button.addEventListener("click",()=>selectTrending(repo));list.append(button);
+ });
+ $("trendingLabel").textContent=mode==="live"?"GitHub Trending · Today":mode==="cached"?"Last retrieved GitHub Trending":"Featured repositories · Trending unavailable";
+ $("trendingDate").textContent=mode==="live"?"Ranked by GitHub's daily trending page.":mode==="cached"?"Using a previously retrieved ranking.":"Live rankings could not be retrieved; showing real featured repositories.";
+}
+async function initTrending(){
+ const start=requestId;let repos,mode="live";
+ const valid=a=>Array.isArray(a)&&a.length>0&&a.every(x=>typeof x==="string"&&/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(x));
+ try{
+  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),6500);
+  try{
+   const r=await fetch("/api/trending",{signal:abort.signal});if(!r.ok)throw Error("Trending unavailable");
+   const payload=await r.json();if(!valid(payload.repositories))throw Error("Invalid ranking");
+   repos=payload.repositories;
+   try{localStorage.setItem("repoverse-trending",JSON.stringify({repos,at:Date.now()}))}catch{}
+  }finally{clearTimeout(timer)}
+ }catch{
+  mode="cached";
+  try{const saved=JSON.parse(localStorage.getItem("repoverse-trending")||"null");if(saved&&valid(saved.repos)&&Date.now()-saved.at<86400000)repos=saved.repos}catch{}
+  if(!repos){repos=featuredRepos;mode="featured"}
+ }
+ renderTrending(repos,mode);
+ if(requestId===start)await loadRepo(repos[0]);
+}
 
 function createNodes(d){
  const entries=Object.entries(d.languages||{}).filter(([,v])=>Number.isFinite(v)&&v>0).sort((a,b)=>b[1]-a[1]);
  const total=entries.reduce((sum,entry)=>sum+entry[1],0);
  const shown=entries.slice(0,7);
  if(entries.length>7)shown.push(["Other",entries.slice(7).reduce((sum,entry)=>sum+entry[1],0)]);
- const result=[{id:"sun",type:"repo",name:d.name,color:"#ffc46d",radius:38}];
+ const result=[{id:"sun",type:"repo",name:d.name,color:"#ffc46d",radius:49}];
  shown.forEach(([name,bytes],i)=>{
-  result.push({id:"lang-"+i,type:"language",name,bytes,share:bytes/total,color:colors[name]||palette[i%palette.length],radius:8+Math.sqrt(bytes/total)*23,orbit:83+i*29,angle:-.9+i*2.399963,velocity:(.15+i*.014)*(i%2===0?1:-1)});
+  result.push({id:"lang-"+i,type:"language",name,bytes,share:bytes/total,color:colors[name]||palette[i%palette.length],radius:14+Math.sqrt(bytes/total)*31,orbit:112+i*35,angle:-.9+i*2.399963,velocity:(.15+i*.014)*(i%2===0?1:-1)});
  });
  const people=(d.people||[]).filter(p=>p.login).slice(0,8);
  people.forEach((p,i)=>{
-  result.push({id:"person-"+i,type:"contributor",name:p.login,contributions:p.contributions,url:p.url,color:"#dcd9ff",radius:5+Math.min(4,Math.sqrt(Math.max(0,p.contributions||0))/15),angle:2*Math.PI*i/people.length-.65,orbit:350+(i%2)*30});
+  result.push({id:"person-"+i,type:"contributor",name:p.login,contributions:p.contributions,url:p.url,color:"#dcd9ff",radius:5+Math.min(4,Math.sqrt(Math.max(0,p.contributions||0))/15),angle:2*Math.PI*i/people.length-.65,orbit:402+(i%2)*31});
  });
  return result;
 }
@@ -92,12 +121,12 @@ function addItem(container,n,value){
 }
 function empty(container,message){const p=document.createElement("div");p.className="empty";p.textContent=message;container.append(p)}
 function renderData(d){
- data=d;nodes=createNodes(d);zoom=1;phase=0;hovered=null;
+ data=d;nodes=createNodes(d);zoom=1;phase=0;hovered=null;yaw=.28;pitch=.43;
  $("repoName").textContent=d.name;$("repoDesc").textContent=d.description;
  $("repoLink").hidden=!d.url;if(d.url)$("repoLink").href=d.url;
  for(const [id,value] of [["stars",d.stars],["forks",d.forks],["issues",d.issues]]){$(id).textContent=num(value);$(id).title=exact(value)}
  $("langCount").textContent=d.langUnavailable?"—":String(Object.keys(d.languages||{}).length);
- $("source").textContent=d.demo?"Demo universe":"Live GitHub data";$("source").classList.toggle("live",!d.demo);
+ $("source").textContent="Live GitHub data";$("source").classList.toggle("live",true);
  $("sceneTitle").textContent="Orbital map / "+d.name;
  const langList=$("languageList"),people=$("peopleList"),bar=$("languageBar");langList.replaceChildren();people.replaceChildren();bar.replaceChildren();
  const langs=nodes.filter(n=>n.type==="language");
@@ -126,46 +155,116 @@ function resize(){
  canvas.width=Math.max(1,Math.round(width*dpr));canvas.height=Math.max(1,Math.round(height*dpr));
 }
 function rgba(hex,a){const h=hex.slice(1);return "rgba("+parseInt(h.slice(0,2),16)+","+parseInt(h.slice(2,4),16)+","+parseInt(h.slice(4,6),16)+","+a+")"}
-function position(n){if(n.type==="repo")return {x:CX,y:CY};const a=n.angle+phase*(n.type==="language"?n.velocity:.015);return {x:CX+Math.cos(a)*n.orbit,y:CY+Math.sin(a)*n.orbit*(n.type==="language"?.68:.72)}}
-function ellipse(x,y,rx,ry,color){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke()}
-function circle(x,y,r){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2)}
-function label(text,x,y,color="#e5edff",size=13){ctx.font="600 "+size+"px system-ui, sans-serif";ctx.textAlign="center";ctx.textBaseline="top";ctx.lineWidth=3;ctx.strokeStyle="#080d1a";ctx.strokeText(text,x,y);ctx.fillStyle=color;ctx.fillText(text,x,y)}
-function glow(x,y,r,color,strength){const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,rgba(color,strength));g.addColorStop(1,rgba(color,0));ctx.fillStyle=g;circle(x,y,r);ctx.fill()}
+// Real 3D world coordinates, perspective camera and depth-sorted sphere rendering.
+// Canvas 2D is the rasterizer; no WebGL or external libraries are required.
+let yaw=.28,pitch=.43;
+const cameraDistance=1040;
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+function rotate(x,y,z){
+ const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),d=Math.sin(pitch);
+ const rx=x*a-z*b,rz=x*b+z*a;
+ return {x:rx,y:y*c-rz*d,z:y*d+rz*c};
+}
+function project(x,y,z){
+ const p=rotate(x,y,z);
+ const base=Math.min(width/940,height/720)*zoom;
+ const factor=cameraDistance/(cameraDistance-p.z);
+ return {x:width/2+p.x*base*factor,y:height/2+p.y*base*factor,z:p.z,scale:base*factor};
+}
+function position(n){
+ if(n.type==="repo")return {x:0,y:0,z:0};
+ const a=n.angle+phase*(n.type==="language"?n.velocity:.035);
+ const i=Number(n.id.split("-")[1])||0;
+ const inclination=n.type==="language"?.06*Math.sin(i*2.4):.23*Math.sin(i*2.1);
+ return {x:Math.cos(a)*n.orbit,y:Math.sin(a)*n.orbit*Math.sin(inclination),z:Math.sin(a)*n.orbit*Math.cos(inclination)};
+}
+function circle(x,y,r){ctx.beginPath();ctx.arc(x,y,Math.max(.1,r),0,Math.PI*2)}
+function glow(x,y,r,color,strength){
+ if(r<.2)return;
+ const g=ctx.createRadialGradient(x,y,0,x,y,r);
+ g.addColorStop(0,rgba(color,strength));g.addColorStop(1,rgba(color,0));ctx.fillStyle=g;circle(x,y,r);ctx.fill();
+}
+function textLabel(text,x,y,color,size){
+ ctx.font="600 "+size+"px system-ui, sans-serif";ctx.textAlign="center";ctx.textBaseline="top";
+ ctx.lineWidth=3.5;ctx.strokeStyle="#050810";ctx.strokeText(text,x,y);ctx.fillStyle=color;ctx.fillText(text,x,y);
+}
+function ring(n,front){
+ const orbit=n.orbit,inclination=.06*Math.sin((Number(n.id.split("-")[1])||0)*2.4);
+ ctx.beginPath();let drawing=false;
+ for(let j=0;j<=96;j++){
+  const a=j*Math.PI/48,p=project(Math.cos(a)*orbit,Math.sin(a)*orbit*Math.sin(inclination),Math.sin(a)*orbit*Math.cos(inclination));
+  if((p.z>0)!==front){drawing=false;continue}
+  if(drawing)ctx.lineTo(p.x,p.y);else{ctx.moveTo(p.x,p.y);drawing=true}
+ }
+ ctx.strokeStyle=rgba(n.color,n.id===selected?.57:front?.27:.12);ctx.lineWidth=n.id===selected?1.5:.85;ctx.stroke();
+}
+function sphere(n,p,r){
+ const isSun=n.type==="repo",active=n.id===selected||n.id===hovered;
+ glow(p.x,p.y,r*(isSun?4:2.1),n.color,isSun?.48:.23);
+ // Central illumination follows the sun, with a subtle fill for night sides.
+ const sun=project(0,0,0),dx=sun.x-p.x,dy=sun.y-p.y,dist=Math.hypot(dx,dy)||1;
+ const lx=isSun?-.32:dx/dist*.46,ly=isSun?-.4:dy/dist*.46;
+ const g=ctx.createRadialGradient(p.x+r*lx,p.y+r*ly,r*.025,p.x,p.y,r*1.08);
+ g.addColorStop(0,isSun?"#fffde0":"#f7f9ff");g.addColorStop(.25,n.color);
+ g.addColorStop(.65,isSun?"#ff8a24":rgba(n.color,.92));g.addColorStop(1,isSun?"#b7400b":"#111426");
+ ctx.fillStyle=g;circle(p.x,p.y,r);ctx.fill();
+ // Procedural gas bands / molten surface, clipped to the projected sphere.
+ ctx.save();circle(p.x,p.y,r);ctx.clip();ctx.translate(p.x,p.y);ctx.rotate(-.22+(n.orbit||0)*.002);
+ for(let i=0;i<9;i++){
+  const v=-.87+i*.22,yy=v*r+Math.sin(phase*.4+i+(n.orbit||0))*.06*r;
+  ctx.beginPath();ctx.ellipse(0,yy,r*1.2,Math.max(.6,r*(.065+(i%3)*.014)),0,0,Math.PI*2);
+  ctx.fillStyle=i%2===0?"rgba(255,255,255,0.075)":"rgba(0,0,25,0.10)";ctx.fill();
+ }
+ if(isSun){
+  for(let i=0;i<13;i++){const a=i*2.399963+phase*.13;const x=Math.cos(a)*r*.66,y=Math.sin(a)*r*.58;glow(x,y,r*.38,"#fff2ad",.16)}
+ }
+ ctx.restore();
+ circle(p.x,p.y,r);ctx.strokeStyle=rgba(n.color,isSun?.95:.65);ctx.lineWidth=isSun?1.5:.9;ctx.stroke();
+ if(active){ctx.setLineDash([3,4]);circle(p.x,p.y,r+5);ctx.strokeStyle=n.color;ctx.lineWidth=1;ctx.stroke();ctx.setLineDash([])}
+}
+function star(n,p,r){
+ glow(p.x,p.y,r*4,n.color,.6);
+ ctx.fillStyle="#e9e9ff";ctx.beginPath();
+ for(let i=0;i<8;i++){const a=-Math.PI/2+i*Math.PI/4,rr=i%2===0?r*1.9:r*.48;const x=p.x+Math.cos(a)*rr,y=p.y+Math.sin(a)*rr;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)}
+ ctx.closePath();ctx.fill();
+ if(n.id===selected||n.id===hovered){circle(p.x,p.y,r+7);ctx.strokeStyle="#dcd9ff";ctx.lineWidth=1;ctx.stroke()}
+}
 function draw(timestamp){
  const dt=Math.max(0,Math.min(.05,(timestamp-lastTime)/1000||0));lastTime=timestamp;if(!paused)phase+=dt;
  if(width&&height){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
-  const bg=ctx.createRadialGradient(width*.5,height*.48,8,width*.5,height*.48,Math.max(width,height)*.67);
-  bg.addColorStop(0,"#201d40");bg.addColorStop(.48,"#0d1429");bg.addColorStop(1,"#060a13");ctx.fillStyle=bg;ctx.fillRect(0,0,width,height);
-  const base=Math.min(width/W,height/H),scale=base*zoom;
-  ctx.save();ctx.translate(width/2,height/2);ctx.scale(base,base);ctx.translate(-CX,-CY);
-  for(const s of stars){ctx.fillStyle="rgba(193,216,255,"+(s.a*(.83+.17*Math.sin(phase+s.t)))+")";circle(s.x,s.y,s.r);ctx.fill()}
-  ctx.restore();
-  ctx.save();ctx.translate(width/2,height/2);ctx.scale(scale,scale);ctx.translate(-CX,-CY);
-  glow(CX,CY,245,"#9773e9",.12);
-  for(const n of nodes.filter(n=>n.type==="language"))ellipse(CX,CY,n.orbit,n.orbit*.68,rgba(n.color,n.id===selected?.65:.20));
-  if(nodes.some(n=>n.type==="contributor")){ctx.setLineDash([3,10]);ellipse(CX,CY,365,263,"#9195c344");ctx.setLineDash([])}
-  hits=[];
-  const ordered=[...nodes.filter(n=>n.type==="contributor"),...nodes.filter(n=>n.type==="language"),...nodes.filter(n=>n.type==="repo")];
-  for(const n of ordered){
-   const p=position(n),r=n.radius,active=n.id===selected||n.id===hovered;
-   if(n.type==="contributor"){
-    glow(p.x,p.y,r*3,n.color,.6);ctx.fillStyle=n.color;ctx.beginPath();
-    for(let i=0;i<8;i++){const a=-Math.PI/2+i*Math.PI/4,rr=i%2===0?r*1.7:r*.56;const x=p.x+Math.cos(a)*rr,y=p.y+Math.sin(a)*rr;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)}
-    ctx.closePath();ctx.fill();
-    if(active){ellipse(p.x,p.y,r+9,r+9,"#e4dcffb0");label(n.name,p.x,p.y+r+10,n.color,12)}
-   }else{
-    glow(p.x,p.y,r*(n.type==="repo"?3.5:2),n.color,n.type==="repo"?.65:.38);
-    const g=ctx.createRadialGradient(p.x-r*.38,p.y-r*.4,r*.06,p.x,p.y,r);
-    g.addColorStop(0,"#fff5e2");g.addColorStop(.32,n.color);g.addColorStop(1,n.type==="repo"?"#ad551c":"#171e36");
-    ctx.fillStyle=g;circle(p.x,p.y,r);ctx.fill();ctx.strokeStyle=rgba(n.color,.82);ctx.lineWidth=1;ctx.stroke();
-    if(n.type==="repo"){ellipse(p.x,p.y,r+8,r+8,"#ffc46d48");label("REPOSITORY",p.x,p.y+r+13,"#ffd99a",11)}
-    else if(width>480||active){label(n.name,p.x,p.y+r+8,n.color,12);if(active)label(pct(n.share),p.x,p.y+r+24,"#f5f5ff",11)}
-    if(active){ctx.setLineDash([3,4]);ellipse(p.x,p.y,r+5,r+5,n.color);ctx.setLineDash([])}
-   }
-   hits.push({id:n.id,x:width/2+(p.x-CX)*scale,y:height/2+(p.y-CY)*scale,r:Math.max(12,(r+6)*scale)});
+  ctx.fillStyle="#03050e";ctx.fillRect(0,0,width,height);
+  glow(width*.62,height*.48,Math.max(width,height)*.72,"#282561",.44);
+  glow(width*.19,height*.7,width*.51,"#233b75",.24);
+  glow(width*.82,height*.2,width*.46,"#783d8a",.18);
+  for(const s of stars){
+   const x=((s.x/W+Math.sin(yaw)*.036*(.4+s.r)+1)%1)*width,y=((s.y/H+Math.sin(pitch)*.027*(.4+s.r)+1)%1)*height;
+   const a=s.a*(.8+.2*Math.sin(phase+s.t));
+   ctx.fillStyle="rgba(211,226,255,"+a+")";circle(x,y,s.r*.8);ctx.fill();
+   if(s.r>1.38)glow(x,y,4,"#bbc6ff",.18);
   }
-  ctx.restore();
+  const planets=nodes.filter(n=>n.type==="language");
+  for(const n of planets)ring(n,false);
+  for(const n of planets)ring(n,true);
+  const objects=nodes.map(n=>{const w=position(n),p=project(w.x,w.y,w.z);return {n,p,r:Math.max(n.type==="contributor"?3.5:5,n.radius*p.scale)}}).sort((a,b)=>a.p.z-b.p.z);
+  hits=[];
+  for(const {n,p,r} of objects){
+   if(n.type==="contributor")star(n,p,r);else sphere(n,p,r);
+   hits.push({id:n.id,x:p.x,y:p.y,r:Math.max(13,r+5)});
+  }
+  const labels=[];
+  const labelObjects=[...objects].sort((a,b)=>(b.n.id===selected?100:0)-(a.n.id===selected?100:0)||b.r-a.r);
+  for(const {n,p,r} of labelObjects){
+   const active=n.id===selected||n.id===hovered;
+   if(n.type==="contributor"&&!active)continue;
+   const str=n.type==="repo"?"REPOSITORY":n.name;
+   const size=n.type==="repo"?10:active?12:10;
+   const x=p.x,y=p.y+r+5,w=str.length*size*.62;
+   if(x-w/2<3||x+w/2>width-3||y+size>height-26||y<35)continue;
+   const box={x:x-w/2,y,w,h:size+3};
+   if(!active&&labels.some(q=>box.x<q.x+q.w&&box.x+box.w>q.x&&box.y<q.y+q.h&&box.y+box.h>q.y))continue;
+   textLabel(str,x,y,n.color,size);labels.push(box);
+  }
  }
  requestAnimationFrame(draw);
 }
@@ -173,16 +272,43 @@ function draw(timestamp){
 function hit(event){const rect=canvas.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;return [...hits].reverse().find(h=>Math.hypot(h.x-x,h.y-y)<=h.r)}
 function updateControls(){
  $("pause").textContent=paused?"▶ Play":"Ⅱ Pause";$("pause").setAttribute("aria-pressed",String(paused));$("pause").title=paused?"Resume orbital motion":"Pause orbital motion";
- $("zoomOut").disabled=zoom<=.75;$("zoomIn").disabled=zoom>=1.8;
+ $("zoomOut").disabled=zoom<=.65;$("zoomIn").disabled=zoom>=2.5;
 }
-canvas.addEventListener("click",e=>{const h=hit(e);if(h)selectNode(h.id)});
-canvas.addEventListener("pointermove",e=>{hovered=hit(e)?.id||null;canvas.style.cursor=hovered?"pointer":"default"});
-canvas.addEventListener("pointerleave",()=>{hovered=null;canvas.style.cursor="default"});
+const pointers=new Map();let moved=false,startX=0,startY=0,pinchDistance=0;
+canvas.addEventListener("pointerdown",e=>{
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);
+ if(pointers.size===1){moved=false;startX=e.clientX;startY=e.clientY;canvas.style.cursor="grabbing"}
+ else if(pointers.size===2){const a=[...pointers.values()];pinchDistance=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);moved=true}
+});
+canvas.addEventListener("pointermove",e=>{
+ const old=pointers.get(e.pointerId);
+ if(!old){hovered=hit(e)?.id||null;canvas.style.cursor=hovered?"pointer":"grab";return}
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size===2){
+  const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+  if(pinchDistance>0)zoom=clamp(zoom*d/pinchDistance,.65,2.5);pinchDistance=d;updateControls();return;
+ }
+ if(Math.hypot(e.clientX-startX,e.clientY-startY)>5)moved=true;
+ if(moved){yaw+=(e.clientX-old.x)*.008;pitch=clamp(pitch+(e.clientY-old.y)*.008,-1.48,1.48);hovered=null}
+});
+function endPointer(e){
+ if(!pointers.has(e.pointerId))return;
+ if(e.type==="pointerup"&&pointers.size===1&&!moved){const h=hit(e);if(h)selectNode(h.id)}
+ pointers.delete(e.pointerId);pinchDistance=0;
+ if(pointers.size===0)canvas.style.cursor="grab";
+}
+canvas.addEventListener("pointerup",endPointer);canvas.addEventListener("pointercancel",endPointer);
+canvas.addEventListener("lostpointercapture",endPointer);
+canvas.addEventListener("pointerleave",()=>{if(!pointers.size){hovered=null;canvas.style.cursor="grab"}});
+canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.65,2.5);updateControls()},{passive:false});
+canvas.addEventListener("keydown",e=>{
+ const delta=.15;
+ if(e.key==="ArrowLeft")yaw-=delta;else if(e.key==="ArrowRight")yaw+=delta;else if(e.key==="ArrowUp")pitch=clamp(pitch-delta,-1.48,1.48);else if(e.key==="ArrowDown")pitch=clamp(pitch+delta,-1.48,1.48);else return;e.preventDefault()
+});
 $("pause").addEventListener("click",()=>{paused=!paused;updateControls()});
-$("zoomIn").addEventListener("click",()=>{zoom=Math.min(1.8,zoom+.15);updateControls()});
-$("zoomOut").addEventListener("click",()=>{zoom=Math.max(.75,zoom-.15);updateControls()});
-$("reset").addEventListener("click",()=>{zoom=1;phase=0;selectNode("sun");updateControls()});
+$("zoomIn").addEventListener("click",()=>{zoom=clamp(zoom*1.18,.65,2.5);updateControls()});
+$("zoomOut").addEventListener("click",()=>{zoom=clamp(zoom/1.18,.65,2.5);updateControls()});
+$("reset").addEventListener("click",()=>{zoom=1;phase=0;yaw=.28;pitch=.43;selectNode("sun");updateControls()});
 $("repoForm").addEventListener("submit",e=>{e.preventDefault();loadRepo($("repoInput").value)});
-document.querySelectorAll("[data-repo]").forEach(b=>b.addEventListener("click",()=>loadRepo(b.dataset.repo)));
-$("demo").addEventListener("click",loadDemo);
-new ResizeObserver(resize).observe($("scene"));window.addEventListener("resize",resize);resize();loadDemo();requestAnimationFrame(draw);
+new ResizeObserver(resize).observe($("scene"));window.addEventListener("resize",resize);resize();updateControls();requestAnimationFrame(draw);
+status("Finding today's top trending repository…");initTrending();

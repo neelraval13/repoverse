@@ -7,17 +7,17 @@ Explore any public GitHub repository as an interactive solar system: the reposit
 ## Features
 
 - Public GitHub repository lookup with no API keys
-- Animated orbital map and interactive object inspector
+- Perspective-projected 3D orbital map, drag rotation, pinch/wheel zoom and interactive object inspector
 - Repository stars, forks, open issues plus pull requests, and language breakdown
 - Pause, zoom, and reset controls
-- Clearly labeled fictional offline demo
+- Automatically loads GitHub's daily #1 trending repository, with the top five as shortcuts
 - Responsive, dependency-free HTML, CSS, and JavaScript
 
 ## Run locally
 
 Clone the repository and open `index.html` in a modern browser. For a local HTTP server, run `python3 -m http.server 8000` from the repository root and open http://localhost:8000.
 
-The demo does not require an internet connection. Live repository lookups require access to the public GitHub REST API and are subject to its unauthenticated rate limits. Private repositories are not supported.
+Live repository lookups require internet access and are subject to the public GitHub REST API's unauthenticated rate limits. The deployed /api/trending Vercel function retrieves the official daily trending page; local static serving or upstream failures fall back to a clearly labeled list of real featured repositories. No fictional demo data is used. Private repositories are not supported.
 
 ## Deploy on Vercel
 
@@ -27,7 +27,8 @@ Import this repository into Vercel. Use the Other framework preset, the reposito
 
 - `index.html` — layout and styles
 - `app.js` — API handling, orbital visualization, and interactions
-- `vercel.json` — static deployment configuration
+- `api/trending.mjs` — cached daily ranking from GitHub's public Trending page
+- `vercel.json` — static frontend deployment configuration
 
 ## Event context
 
