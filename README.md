@@ -2,26 +2,36 @@
 
 **Every repository is a universe.**
 
-An interactive GitHub repository visualizer planned for Ship and Tell at GitHub Universe on the Road, Bengaluru.
+Explore any public GitHub repository as an interactive solar system: the repository is the sun, programming languages are planets sized by reported byte counts, and top contributors are stars.
 
-## Project status
+## Features
 
-Repository initialized. The application will be built using a single GitHub Copilot prompt.
-
-## Intended stack
-
-- Vanilla HTML, CSS and JavaScript in a single `index.html`
-- Public GitHub REST API
-- Vercel for static hosting
-- No dependencies, backend, or API keys
+- Public GitHub repository lookup with no API keys
+- Animated orbital map and interactive object inspector
+- Repository stars, forks, open issues plus pull requests, and language breakdown
+- Pause, zoom, and reset controls
+- Clearly labeled fictional offline demo
+- Responsive, dependency-free HTML, CSS, and JavaScript
 
 ## Run locally
 
-Once `index.html` exists, open it in a modern browser.
+Clone the repository and open `index.html` in a modern browser. For a local HTTP server, run `python3 -m http.server 8000` from the repository root and open http://localhost:8000.
 
-## Deploy
+The demo does not require an internet connection. Live repository lookups require access to the public GitHub REST API and are subject to its unauthenticated rate limits. Private repositories are not supported.
 
-Import this repository into Vercel after the application has been committed to `main`. Select the Other framework preset if prompted. No build or installation step is needed.
+## Deploy on Vercel
+
+Import this repository into Vercel. Use the Other framework preset, the repository root as the output directory, and no install or build command. The included `vercel.json` sets the static deployment configuration.
+
+## Project structure
+
+- `index.html` — layout and styles
+- `app.js` — API handling, orbital visualization, and interactions
+- `vercel.json` — static deployment configuration
+
+## Event context
+
+The base application was prepared before the Ship and Tell session; any feature implemented at the event can be identified separately in the commit history.
 
 ## License
 
