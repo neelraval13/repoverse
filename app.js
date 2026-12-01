@@ -170,9 +170,9 @@ function createNodes(d){
 function addItem(container,n,value){
  const b=document.createElement("button");b.type="button";b.className="item";b.dataset.node=n.id;b.setAttribute("aria-pressed","false");
  const swatch=nodeBadge(n);
- const label=document.createElement("span");label.className="item-label";label.textContent=n.name;label.title=n.name;
+ const label=document.createElement("span");label.className="item-label";label.textContent=n.name;label.title=n.type==="contributor"?n.name+" · Select, then click again to open GitHub":n.name;
  const v=document.createElement("span");v.className="value";v.textContent=value;
- b.append(swatch,label,v);b.addEventListener("click",()=>selectNode(n.id));container.append(b);
+ b.append(swatch,label,v);b.addEventListener("click",()=>activateNode(n.id));container.append(b);
 }
 function empty(container,message){const p=document.createElement("div");p.className="empty";p.textContent=message;container.append(p)}
 function renderData(d){
@@ -192,6 +192,14 @@ function renderData(d){
  if(!contributors.length)empty(people,"No contributor data available.");
  selectNode("sun");updateControls();
 }
+function activateNode(id){
+ const n=nodes.find(x=>x.id===id);if(!n)return;
+ if(n.type==="contributor"&&selected===id&&n.url){
+  window.open(n.url,"_blank","noopener,noreferrer");
+  return;
+ }
+ selectNode(id);
+}
 function selectNode(id){
  const n=nodes.find(x=>x.id===id);if(!n)return;selected=id;
  $("selDot").replaceChildren(nodeBadge(n));
@@ -199,7 +207,7 @@ function selectNode(id){
  $("selName").textContent=n.name;
  if(n.type==="repo")$("selDetails").textContent=exact(data.stars)+" stars · "+exact(data.forks)+" forks · "+exact(data.issues)+" open issues and pull requests";
  else if(n.type==="language")$("selDetails").textContent=pct(n.share)+" of reported language bytes · "+exact(n.bytes)+" bytes"+(n.name==="Other"?" (remaining languages)":"");
- else $("selDetails").textContent="GitHub reports "+exact(n.contributions)+" contributions for this contributor.";
+ else $("selDetails").textContent="GitHub reports "+exact(n.contributions)+" contributions. Tap the selected avatar again to open their GitHub profile.";
  const link=n.type==="repo"?data.url:n.type==="contributor"?n.url:null;
  $("selLink").hidden=!link;if(link)$("selLink").href=link;
  document.querySelectorAll("[data-node]").forEach(b=>{const active=b.dataset.node===id;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active))});
@@ -372,7 +380,7 @@ canvas.addEventListener("pointermove",e=>{
 });
 function endPointer(e){
  if(!pointers.has(e.pointerId))return;
- if(e.type==="pointerup"&&pointers.size===1&&!moved){const h=hit(e);if(h)selectNode(h.id)}
+ if(e.type==="pointerup"&&pointers.size===1&&!moved){const h=hit(e);if(h)activateNode(h.id)}
  pointers.delete(e.pointerId);pinchDistance=0;
  if(pointers.size===0)canvas.style.cursor="grab";
 }
